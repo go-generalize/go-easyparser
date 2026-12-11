@@ -46,7 +46,7 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 			if o, ok := tst.(*tstypes.Object); ok {
 				fieldEntries := make([]entryPair, 0, len(o.Entries))
 				for k, e := range o.Entries {
-					fieldEntries = append(fieldEntries, entryPair{p.promotedKey(v.Name(), k, e.RawName), e})
+					fieldEntries = append(fieldEntries, entryPair{p.promotedKey(v.Name(), k), e})
 				}
 				sort.Slice(fieldEntries, func(i, j int) bool {
 					return fieldEntries[i].value.FieldIndex < fieldEntries[j].value.FieldIndex
@@ -157,19 +157,14 @@ func (p *Parser) entryKey(jsonName, fieldName string) string {
 }
 
 // promotedKey returns the key of a field promoted from an embedded struct: its key in the embedded
-// struct, or, when KeyByFieldName is set, its Go path after the name of the embedded field, so that
-// it does not replace a field of the same name. The key in an Object that a Replacer returned may
-// not be the Go name, so the Go name of the field is used when the key does not end with it.
-func (p *Parser) promotedKey(embeddedName, key, fieldName string) string {
-	if !p.KeyByFieldName {
-		return key
+// struct, or, when KeyByFieldName is set, that key after the name of the embedded field, so that it
+// does not replace a field of the same name.
+func (p *Parser) promotedKey(embeddedName, key string) string {
+	if p.KeyByFieldName {
+		return embeddedName + "." + key
 	}
 
-	if fieldName != "" && key != fieldName && !strings.HasSuffix(key, "."+fieldName) {
-		key = fieldName
-	}
-
-	return embeddedName + "." + key
+	return key
 }
 
 func (p *Parser) removeNullable(typ tstypes.Type) tstypes.Type {

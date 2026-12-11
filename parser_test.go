@@ -225,9 +225,13 @@ func TestParser_KeyByFieldNameWithReplacedObject(t *testing.T) {
 				return nil
 			}
 
+			// Two entries with the same Go name, as from two structs embedded in Meta.
+			const id = "ID"
+
 			return &tstypes.Object{
 				Entries: map[string]tstypes.ObjectEntry{
-					"user_id": {RawName: "UserID", Type: &tstypes.String{}},
+					"left_id":  {RawName: id, Type: &tstypes.String{}},
+					"right_id": {RawName: id, Type: &tstypes.String{}, FieldIndex: 1},
 				},
 			}
 		},
@@ -244,7 +248,9 @@ func TestParser_KeyByFieldNameWithReplacedObject(t *testing.T) {
 		t.Fatalf("Struct is not an Object: %v", res)
 	}
 
-	if _, ok := obj.Entries["Meta.UserID"]; !ok || len(obj.Entries) != 1 {
-		t.Errorf("entries = %v, want only Meta.UserID", obj.Entries)
+	_, left := obj.Entries["Meta.left_id"]
+	_, right := obj.Entries["Meta.right_id"]
+	if !left || !right || len(obj.Entries) != 2 {
+		t.Errorf("entries = %v, want Meta.left_id and Meta.right_id", obj.Entries)
 	}
 }

@@ -239,8 +239,12 @@ func TestParser_KeyByFieldNameWithReplacedObject(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	entries := res["github.com/go-generalize/go-easyparser/testdata/fieldname/replaced.Struct"].(*tstypes.Object).Entries
-	if _, ok := entries["Meta.UserID"]; !ok || len(entries) != 1 {
-		t.Errorf("entries = %v, want only Meta.UserID", entries)
+	obj, ok := res["github.com/go-generalize/go-easyparser/testdata/fieldname/replaced.Struct"].(*tstypes.Object)
+	if !ok {
+		t.Fatalf("Struct is not an Object: %v", res)
+	}
+
+	if _, ok := obj.Entries["Meta.UserID"]; !ok || len(obj.Entries) != 1 {
+		t.Errorf("entries = %v, want only Meta.UserID", obj.Entries)
 	}
 }

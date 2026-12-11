@@ -61,7 +61,7 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 
 		entries[i] = []entryPair{
 			{
-				key: field,
+				key: p.entryKey(field, v.Name()),
 				value: tstypes.ObjectEntry{
 					RawName:    v.Name(),
 					RawTag:     tag,
@@ -104,7 +104,7 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 		if optional {
 			entries[i] = []entryPair{
 				{
-					key: field,
+					key: p.entryKey(field, v.Name()),
 					value: tstypes.ObjectEntry{
 						RawName:  v.Name(),
 						RawTag:   tag,
@@ -117,7 +117,7 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 		} else {
 			entries[i] = []entryPair{
 				{
-					key: field,
+					key: p.entryKey(field, v.Name()),
 					value: tstypes.ObjectEntry{
 						RawName:  v.Name(),
 						RawTag:   tag,
@@ -144,6 +144,16 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 	}
 
 	return &obj
+}
+
+// entryKey returns the key of a field in the entries of an Object: its JSON name, or its Go name
+// when KeyByFieldName is set.
+func (p *Parser) entryKey(jsonName, fieldName string) string {
+	if p.KeyByFieldName {
+		return fieldName
+	}
+
+	return jsonName
 }
 
 func (p *Parser) removeNullable(typ tstypes.Type) tstypes.Type {

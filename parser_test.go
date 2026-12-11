@@ -9,6 +9,7 @@ import (
 
 	alias "github.com/go-generalize/go-easyparser/testdata/alias"
 	"github.com/go-generalize/go-easyparser/testdata/conflict"
+	"github.com/go-generalize/go-easyparser/testdata/fieldname"
 	"github.com/go-generalize/go-easyparser/testdata/recursive"
 	"github.com/go-generalize/go-easyparser/testdata/replace"
 	"github.com/go-generalize/go-easyparser/testdata/success"
@@ -39,6 +40,9 @@ func TestParser_Parse(t *testing.T) {
 		basePackage string
 		Filter      func(opt *FilterOpt) bool
 		Replacer    func(t types.Type) tstypes.Type
+
+		IgnoreOmittedJSONField bool
+		KeyByFieldName         bool
 	}
 	tests := []struct {
 		name    string
@@ -129,6 +133,33 @@ func TestParser_Parse(t *testing.T) {
 			wantRes: alias.Type,
 			wantErr: false,
 		},
+		{
+			name: "keyed by JSON name",
+			fields: fields{
+				pkgs:   parse(t, "./testdata/fieldname/base"),
+				Filter: All,
+			},
+			wantRes: fieldname.ByJSONName,
+		},
+		{
+			name: "keyed by field name",
+			fields: fields{
+				pkgs:           parse(t, "./testdata/fieldname/base"),
+				Filter:         All,
+				KeyByFieldName: true,
+			},
+			wantRes: fieldname.ByFieldName,
+		},
+		{
+			name: "keyed by field name with omitted JSON fields",
+			fields: fields{
+				pkgs:                   parse(t, "./testdata/fieldname/base"),
+				Filter:                 All,
+				IgnoreOmittedJSONField: true,
+				KeyByFieldName:         true,
+			},
+			wantRes: fieldname.ByFieldNameWithOmitted,
+		},
 	}
 
 	wd, err := os.Getwd()
@@ -159,6 +190,9 @@ func TestParser_Parse(t *testing.T) {
 				basePackage: tt.fields.basePackage,
 				Filter:      tt.fields.Filter,
 				Replacer:    tt.fields.Replacer,
+
+				IgnoreOmittedJSONField: tt.fields.IgnoreOmittedJSONField,
+				KeyByFieldName:         tt.fields.KeyByFieldName,
 			}
 			gotRes, err := p.Parse()
 			if (err != nil) != tt.wantErr {

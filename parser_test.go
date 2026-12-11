@@ -214,3 +214,33 @@ func TestParser_Parse(t *testing.T) {
 		})
 	}
 }
+
+func TestParser_KeyByFieldNameWithReplacedObject(t *testing.T) {
+	p := &Parser{
+		pkgs:   parse(t, "./testdata/fieldname/replaced"),
+		Filter: All,
+		Replacer: func(t types.Type) tstypes.Type {
+			named, ok := t.(*types.Named)
+			if !ok || named.Obj().Name() != "Meta" {
+				return nil
+			}
+
+			return &tstypes.Object{
+				Entries: map[string]tstypes.ObjectEntry{
+					"user_id": {RawName: "UserID", Type: &tstypes.String{}},
+				},
+			}
+		},
+		KeyByFieldName: true,
+	}
+
+	res, err := p.Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	entries := res["github.com/go-generalize/go-easyparser/testdata/fieldname/replaced.Struct"].(*tstypes.Object).Entries
+	if _, ok := entries["Meta.UserID"]; !ok || len(entries) != 1 {
+		t.Errorf("entries = %v, want only Meta.UserID", entries)
+	}
+}

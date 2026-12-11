@@ -27,6 +27,13 @@ type Parser struct {
 	ForceMapNonNullable bool
 	// IgnoreOmittedJSONField is a flag to ignore omitted json fields
 	IgnoreOmittedJSONField bool
+	// KeyByFieldName keys the entries of an Object by the Go names of the fields instead of their
+	// JSON names, and the fields promoted from an embedded struct by their paths, such as
+	// "Meta.ID". The keys of an Object returned by Replacer are kept as they are, after the name of
+	// the embedded field when it is promoted. Without it, fields with the same JSON name, such as
+	// two fields tagged json:"-" when IgnoreOmittedJSONField is set, share a key, and only the
+	// last of them is kept.
+	KeyByFieldName bool
 }
 
 func getPackagePath(dir string) (root string, pkg string, err error) {

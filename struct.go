@@ -45,8 +45,8 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 		if len(field) == 0 {
 			if o, ok := tst.(*tstypes.Object); ok {
 				fieldEntries := make([]entryPair, 0, len(o.Entries))
-				for k, v := range o.Entries {
-					fieldEntries = append(fieldEntries, entryPair{k, v})
+				for k, e := range o.Entries {
+					fieldEntries = append(fieldEntries, entryPair{p.promotedKey(v.Name(), k), e})
 				}
 				sort.Slice(fieldEntries, func(i, j int) bool {
 					return fieldEntries[i].value.FieldIndex < fieldEntries[j].value.FieldIndex
@@ -61,7 +61,7 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 
 		entries[i] = []entryPair{
 			{
-				key: field,
+				key: p.entryKey(field, v.Name()),
 				value: tstypes.ObjectEntry{
 					RawName:    v.Name(),
 					RawTag:     tag,
@@ -104,7 +104,7 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 		if optional {
 			entries[i] = []entryPair{
 				{
-					key: field,
+					key: p.entryKey(field, v.Name()),
 					value: tstypes.ObjectEntry{
 						RawName:  v.Name(),
 						RawTag:   tag,
@@ -117,7 +117,7 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 		} else {
 			entries[i] = []entryPair{
 				{
-					key: field,
+					key: p.entryKey(field, v.Name()),
 					value: tstypes.ObjectEntry{
 						RawName:  v.Name(),
 						RawTag:   tag,
@@ -144,6 +144,27 @@ func (p *pkgParser) parseStruct(strct *types.Struct) tstypes.Type {
 	}
 
 	return &obj
+}
+
+// entryKey returns the key of a field in the entries of an Object: its JSON name, or its Go name
+// when KeyByFieldName is set.
+func (p *Parser) entryKey(jsonName, fieldName string) string {
+	if p.KeyByFieldName {
+		return fieldName
+	}
+
+	return jsonName
+}
+
+// promotedKey returns the key of a field promoted from an embedded struct: its key in the embedded
+// struct, or, when KeyByFieldName is set, that key after the name of the embedded field, so that it
+// does not replace a field of the same name.
+func (p *Parser) promotedKey(embeddedName, key string) string {
+	if p.KeyByFieldName {
+		return embeddedName + "." + key
+	}
+
+	return key
 }
 
 func (p *Parser) removeNullable(typ tstypes.Type) tstypes.Type {

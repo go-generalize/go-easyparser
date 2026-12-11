@@ -9,6 +9,7 @@ import (
 
 	alias "github.com/go-generalize/go-easyparser/testdata/alias"
 	"github.com/go-generalize/go-easyparser/testdata/conflict"
+	"github.com/go-generalize/go-easyparser/testdata/fieldname"
 	"github.com/go-generalize/go-easyparser/testdata/recursive"
 	"github.com/go-generalize/go-easyparser/testdata/replace"
 	"github.com/go-generalize/go-easyparser/testdata/success"
@@ -39,6 +40,9 @@ func TestParser_Parse(t *testing.T) {
 		basePackage string
 		Filter      func(opt *FilterOpt) bool
 		Replacer    func(t types.Type) tstypes.Type
+
+		IgnoreOmittedJSONField bool
+		KeyByFieldName         bool
 	}
 	tests := []struct {
 		name    string
@@ -129,6 +133,33 @@ func TestParser_Parse(t *testing.T) {
 			wantRes: alias.Type,
 			wantErr: false,
 		},
+		{
+			name: "keyed by JSON name",
+			fields: fields{
+				pkgs:   parse(t, "./testdata/fieldname/base"),
+				Filter: All,
+			},
+			wantRes: fieldname.ByJSONName,
+		},
+		{
+			name: "keyed by field name",
+			fields: fields{
+				pkgs:           parse(t, "./testdata/fieldname/base"),
+				Filter:         All,
+				KeyByFieldName: true,
+			},
+			wantRes: fieldname.ByFieldName,
+		},
+		{
+			name: "keyed by field name with omitted JSON fields",
+			fields: fields{
+				pkgs:                   parse(t, "./testdata/fieldname/base"),
+				Filter:                 All,
+				IgnoreOmittedJSONField: true,
+				KeyByFieldName:         true,
+			},
+			wantRes: fieldname.ByFieldNameWithOmitted,
+		},
 	}
 
 	wd, err := os.Getwd()
@@ -159,6 +190,9 @@ func TestParser_Parse(t *testing.T) {
 				basePackage: tt.fields.basePackage,
 				Filter:      tt.fields.Filter,
 				Replacer:    tt.fields.Replacer,
+
+				IgnoreOmittedJSONField: tt.fields.IgnoreOmittedJSONField,
+				KeyByFieldName:         tt.fields.KeyByFieldName,
 			}
 			gotRes, err := p.Parse()
 			if (err != nil) != tt.wantErr {
@@ -178,5 +212,45 @@ func TestParser_Parse(t *testing.T) {
 				t.Errorf("Parser.Parse() differed: %s", diff)
 			}
 		})
+	}
+}
+
+func TestParser_KeyByFieldNameWithReplacedObject(t *testing.T) {
+	p := &Parser{
+		pkgs:   parse(t, "./testdata/fieldname/replaced"),
+		Filter: All,
+		Replacer: func(t types.Type) tstypes.Type {
+			named, ok := t.(*types.Named)
+			if !ok || named.Obj().Name() != "Meta" {
+				return nil
+			}
+
+			// Two entries with the same Go name, as from two structs embedded in Meta.
+			const id = "ID"
+
+			return &tstypes.Object{
+				Entries: map[string]tstypes.ObjectEntry{
+					"left_id":  {RawName: id, Type: &tstypes.String{}},
+					"right_id": {RawName: id, Type: &tstypes.String{}, FieldIndex: 1},
+				},
+			}
+		},
+		KeyByFieldName: true,
+	}
+
+	res, err := p.Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	obj, ok := res["github.com/go-generalize/go-easyparser/testdata/fieldname/replaced.Struct"].(*tstypes.Object)
+	if !ok {
+		t.Fatalf("Struct is not an Object: %v", res)
+	}
+
+	_, left := obj.Entries["Meta.left_id"]
+	_, right := obj.Entries["Meta.right_id"]
+	if !left || !right || len(obj.Entries) != 2 {
+		t.Errorf("entries = %v, want Meta.left_id and Meta.right_id", obj.Entries)
 	}
 }

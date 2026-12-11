@@ -1,11 +1,17 @@
 package fieldname
 
 import (
+	"go/token"
+
 	"github.com/go-generalize/go-easyparser/testutil"
 	tstypes "github.com/go-generalize/go-easyparser/types"
 )
 
 const base = "github.com/go-generalize/go-easyparser/testdata/fieldname/base"
+
+func position(pos string) *token.Position {
+	return testutil.ParsePositionString("testdata/fieldname/base/main.go:" + pos)
+}
 
 func entry(name, tag string, index int, pos string) tstypes.ObjectEntry {
 	return tstypes.ObjectEntry{
@@ -13,28 +19,7 @@ func entry(name, tag string, index int, pos string) tstypes.ObjectEntry {
 		RawTag:     tag,
 		FieldIndex: index,
 		Type:       &tstypes.String{},
-		Position:   testutil.ParsePositionString("testdata/fieldname/base/main.go:" + pos),
-	}
-}
-
-func types(entries map[string]tstypes.ObjectEntry) map[string]tstypes.Type {
-	return map[string]tstypes.Type{
-		base + ".Embedded": &tstypes.Object{
-			Common: tstypes.Common{
-				PkgName:  "main",
-				Position: testutil.ParsePositionString("testdata/fieldname/base/main.go:3:6"),
-			},
-			Name:    base + ".Embedded",
-			Entries: map[string]tstypes.ObjectEntry{"same": entry("Inner", `json:"same"`, 0, "4:2")},
-		},
-		base + ".Struct": &tstypes.Object{
-			Common: tstypes.Common{
-				PkgName:  "main",
-				Position: testutil.ParsePositionString("testdata/fieldname/base/main.go:7:6"),
-			},
-			Name:    base + ".Struct",
-			Entries: entries,
-		},
+		Position:   position(pos),
 	}
 }
 
@@ -44,36 +29,78 @@ func optional(e tstypes.ObjectEntry) tstypes.ObjectEntry {
 	return e
 }
 
-// ByJSONName is the result without KeyByFieldName: Inner and C share the key "same", and the last
-// of them is kept.
-var ByJSONName = types(map[string]tstypes.ObjectEntry{
-	"same": entry("C", `json:"same"`, 1, "11:2"),
-	"d":    optional(entry("D", `json:"d,omitempty"`, 2, "12:2")),
+func object(name, pos string, entries map[string]tstypes.ObjectEntry) *tstypes.Object {
+	return &tstypes.Object{
+		Common: tstypes.Common{
+			PkgName:  "main",
+			Position: position(pos),
+		},
+		Name:    base + "." + name,
+		Entries: entries,
+	}
+}
+
+func other() *tstypes.Object {
+	return object("Other", "8:6", map[string]tstypes.ObjectEntry{"X": entry("X", "", 0, "9:2")})
+}
+
+// otherEntry is the entry of the embedded struct Other, which has a JSON name and is not flattened.
+func otherEntry(index int) tstypes.ObjectEntry {
+	return tstypes.ObjectEntry{
+		RawName:    "Other",
+		RawTag:     `json:"other"`,
+		FieldIndex: index,
+		Type:       other(),
+	}
+}
+
+// ByJSONName is the result without KeyByFieldName: Embedded.Inner and C share the key "same", and
+// the last of them is kept.
+var ByJSONName = map[string]tstypes.Type{
+	base + ".Embedded": object("Embedded", "3:6", map[string]tstypes.ObjectEntry{
+		"same":       entry("Inner", `json:"same"`, 0, "4:2"),
+		"embedded_c": entry("C", `json:"embedded_c"`, 1, "5:2"),
+	}),
+	base + ".Other": other(),
+	base + ".Struct": object("Struct", "12:6", map[string]tstypes.ObjectEntry{
+		"embedded_c": entry("C", `json:"embedded_c"`, 1, "5:2"),
+		"other":      otherEntry(2),
+		"same":       entry("C", `json:"same"`, 3, "17:2"),
+		"d":          optional(entry("D", `json:"d,omitempty"`, 4, "18:2")),
+	}),
+}
+
+var embeddedByFieldName = object("Embedded", "3:6", map[string]tstypes.ObjectEntry{
+	"Inner": entry("Inner", `json:"same"`, 0, "4:2"),
+	"C":     entry("C", `json:"embedded_c"`, 1, "5:2"),
 })
 
-// ByFieldName is the result with KeyByFieldName: every field is kept, but A and B, which
-// IgnoreOmittedJSONField does not keep.
-var ByFieldName = byFieldName(map[string]tstypes.ObjectEntry{
-	"Inner": entry("Inner", `json:"same"`, 0, "4:2"),
-	"C":     entry("C", `json:"same"`, 1, "11:2"),
-	"D":     optional(entry("D", `json:"d,omitempty"`, 2, "12:2")),
-})
+// ByFieldName is the result with KeyByFieldName: every field is kept, the ones promoted from
+// Embedded under their paths, but A and B, which IgnoreOmittedJSONField does not keep.
+var ByFieldName = map[string]tstypes.Type{
+	base + ".Embedded": embeddedByFieldName,
+	base + ".Other":    other(),
+	base + ".Struct": object("Struct", "12:6", map[string]tstypes.ObjectEntry{
+		"Embedded.Inner": entry("Inner", `json:"same"`, 0, "4:2"),
+		"Embedded.C":     entry("C", `json:"embedded_c"`, 1, "5:2"),
+		"Other":          otherEntry(2),
+		"C":              entry("C", `json:"same"`, 3, "17:2"),
+		"D":              optional(entry("D", `json:"d,omitempty"`, 4, "18:2")),
+	}),
+}
 
 // ByFieldNameWithOmitted is the result with KeyByFieldName and IgnoreOmittedJSONField: both fields
-// tagged json:"-" are kept.
-var ByFieldNameWithOmitted = byFieldName(map[string]tstypes.ObjectEntry{
-	"Inner": entry("Inner", `json:"same"`, 0, "4:2"),
-	"A":     entry("A", `json:"-"`, 1, "9:2"),
-	"B":     entry("B", `json:"-"`, 2, "10:2"),
-	"C":     entry("C", `json:"same"`, 3, "11:2"),
-	"D":     optional(entry("D", `json:"d,omitempty"`, 4, "12:2")),
-})
-
-func byFieldName(entries map[string]tstypes.ObjectEntry) map[string]tstypes.Type {
-	t := types(entries)
-	t[base+".Embedded"].(*tstypes.Object).Entries = map[string]tstypes.ObjectEntry{
-		"Inner": entry("Inner", `json:"same"`, 0, "4:2"),
-	}
-
-	return t
+// tagged json:"-" are kept too.
+var ByFieldNameWithOmitted = map[string]tstypes.Type{
+	base + ".Embedded": embeddedByFieldName,
+	base + ".Other":    other(),
+	base + ".Struct": object("Struct", "12:6", map[string]tstypes.ObjectEntry{
+		"Embedded.Inner": entry("Inner", `json:"same"`, 0, "4:2"),
+		"Embedded.C":     entry("C", `json:"embedded_c"`, 1, "5:2"),
+		"Other":          otherEntry(2),
+		"A":              entry("A", `json:"-"`, 3, "15:2"),
+		"B":              entry("B", `json:"-"`, 4, "16:2"),
+		"C":              entry("C", `json:"same"`, 5, "17:2"),
+		"D":              optional(entry("D", `json:"d,omitempty"`, 6, "18:2")),
+	}),
 }
